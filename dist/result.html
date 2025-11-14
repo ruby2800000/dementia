@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Quiz Result</title>
+  <link rel="stylesheet" href="static/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+  <div class="loader-overlay" id="loaderOverlay" style="display:flex;align-items:center;justify-content:center;">
+    <div style="font-weight:700;color:#357abd;">Preparing result…</div>
+  </div>
+  <div class="container" id="resultContainer" style="display:none;">
+    <h1>Your Dementia Risk Result</h1>
+    <div class="scoreboard" id="scoreboard"></div>
+    <div class="result-message" id="resultMessage"></div>
+    <div id="recommendationBlock"></div>
+    <div id="precautionsBlock"></div>
+    <div id="doctorBlock"></div>
+    <div id="hospitalBlock"></div>
+    <a href="quiz.html" class="button-link">Retake Quiz</a>
+    <a href="index.html" class="button-link" style="background:linear-gradient(90deg,#b2c7f7 0%,#8faeea 100%);margin-left:12px;">Back to Home</a>
+  </div>
+
+<script>
+(function(){
+  const questions = JSON.parse(window.localStorage.getItem('questions')||'[]');
+  const answers = JSON.parse(window.localStorage.getItem('answers')||'[]');
+  let score = 0;
+  for(let i=0;i<questions.length;i++){
+    if(typeof answers[i] === 'number' && answers[i]===questions[i].answer) score++;
+  }
+  const total = questions.length || 0;
+  const percent = total>0? (score/total)*100:0;
+  let risk_pred = 2; // default high
+  if(percent>=90) risk_pred=0; else if(percent>=70) risk_pred=1; else risk_pred=2;
+
+  const mapping = {
+    0: {result: 'Low risk of dementia.', recommendation: 'Maintain healthy habits, stay mentally and physically active, and see your doctor for regular checkups.', precautions:['Eat a balanced diet and exercise regularly.','Stay socially engaged and mentally active.','Monitor your memory and attention over time.','See your doctor for regular checkups.'], doctor:'No specialist needed. Continue with your general physician.', show_hospital:false},
+    1: {result:'Moderate risk of dementia.', recommendation:'Consult your doctor and consider a professional cognitive assessment.', precautions:['Stay engaged in social and mental activities.','Manage any chronic health conditions.','Ask family or friends to help monitor changes.','Follow up regularly with your healthcare provider.'], doctor:'Consult a neurologist or geriatrician.', show_hospital:true},
+    2: {result:'High risk of dementia.', recommendation:'Schedule a medical assessment soon. Early diagnosis and intervention can help manage symptoms and improve quality of life.', precautions:['Schedule an appointment with a neurologist or geriatrician.','Prepare a list of your symptoms and concerns.','Ask about possible treatments and support services.','Stay physically and mentally active as much as possible.','Reach out to local support groups for advice and encouragement.'], doctor:'See a neurologist or geriatrician as soon as possible.', show_hospital:true}
+  };
+
+  const data = mapping[risk_pred];
+
+  // populate UI
+  document.getElementById('scoreboard').innerHTML = `Score: ${score} / ${total} correct <div style="max-width:220px;margin:18px auto;"><canvas id="scorePie" width="220" height="220"></canvas></div>`;
+  document.getElementById('resultMessage').textContent = data.result;
+  const rec = document.createElement('div'); rec.className='card recommendation'; rec.innerHTML = `<strong>Medical Recommendation:</strong><br>${data.recommendation}`;
+  document.getElementById('recommendationBlock').appendChild(rec);
+  const prec = document.createElement('div'); prec.className='card todo-list'; prec.innerHTML = '<strong>Precautions to Take:</strong><ul>' + data.precautions.map(p=>`<li>${p}</li>`).join('') + '</ul>';
+  document.getElementById('precautionsBlock').appendChild(prec);
+  const doc = document.createElement('div'); doc.className='card doctor-advice'; doc.innerHTML = `<strong>Which doctor to see:</strong><br>${data.doctor}`;
+  document.getElementById('doctorBlock').appendChild(doc);
+
+  // hospital suggestion UI when needed
+  if(data.show_hospital){
+    const hb = document.createElement('div'); hb.className='hospital-links';
+    hb.innerHTML = '<strong>Nearby Hospitals for Dementia Treatment:</strong><div style="margin-top:8px;"><select id="citySelect"></select> <button id="showHosp">Show</button></div><div id="hospList" style="margin-top:12px"></div>';
+    document.getElementById('hospitalBlock').appendChild(hb);
+
+    const cities = ['delhi','mumbai','bangalore','chennai','kolkata','hyderabad','pune'];
+    const select = document.getElementById('citySelect');
+    cities.forEach(c=>{ const o=document.createElement('option'); o.value=c; o.textContent=c[0].toUpperCase()+c.slice(1); select.appendChild(o); });
+    const hospitals_db = {
+      'delhi':[{'name':'AIIMS Neurology Department','url':'https://www.aiims.edu/en/departments/clinical-departments/neurology.html'},{'name':'Fortis Escorts Memory Clinic','url':'https://www.fortishealthcare.com/india/clinics/memory-clinic'}],
+      'mumbai':[{'name':'Jaslok Hospital Memory Clinic','url':'https://www.jaslokhospital.net/speciality/memory-clinic'},{'name':'Nanavati Max Super Speciality Hospital','url':'https://www.nanavatimaxhospital.org/specialities/neurology'}],
+      'bangalore':[{'name':'NIMHANS Hospital','url':'https://www.nimhans.ac.in/'},{'name':'Manipal Hospital Neurology','url':'https://www.manipalhospitals.com/bangalore/specialities/neurology/'}],
+      'chennai':[{'name':'Apollo Hospitals Memory Clinic','url':'https://www.apollohospitals.com/locations/chennai/'},{'name':'SIMS Hospital Neurology','url':'https://simshospitals.com/neurology/'}],
+      'kolkata':[{'name':'Apollo Gleneagles Neurology','url':'https://www.apollogleneagles.in/neurology/'},{'name':'AMRI Hospital Memory Clinic','url':'https://www.amrihospitals.in/department/neurology'}],
+      'hyderabad':[{'name':'Yashoda Hospitals Neurology','url':'https://www.yashodahospitals.com/department/neurology/'},{'name':'Care Hospitals Memory Clinic','url':'https://www.carehospitals.com/specialities/neurology/'}],
+      'pune':[{'name':'Ruby Hall Clinic Neurology','url':'https://www.rubyhall.com/neurology.html'},{'name':'Jehangir Hospital Memory Clinic','url':'https://www.jehangirhospital.com/specialities/neurology/'}]
+    };
+    document.getElementById('showHosp').addEventListener('click', function(){
+      const c = select.value; const list = hospitals_db[c]||[]; const hdiv = document.getElementById('hospList'); hdiv.innerHTML = '';
+      if(list.length===0){ hdiv.textContent='No hospitals found for selected city.'; return; }
+      const ul = document.createElement('ul'); list.forEach(h=>{ const li=document.createElement('li'); li.innerHTML = `<a href="${h.url}" target="_blank">${h.name}</a>`; ul.appendChild(li); }); hdiv.appendChild(ul);
+    });
+  }
+
+  // chart
+  window.addEventListener('DOMContentLoaded', function(){
+    document.getElementById('loaderOverlay').style.display='none';
+    document.getElementById('resultContainer').style.display='block';
+    try{
+      const ctx = document.getElementById('scorePie').getContext('2d');
+      const incorrect = total - score;
+      new Chart(ctx, {type:'pie', data:{labels:['Correct','Incorrect'], datasets:[{data:[score,incorrect], backgroundColor:['#6fcf97','#eb5757'], borderWidth:2, borderColor:'#fff'}]}});
+    }catch(e){/*chart optional*/}
+    // clear stored answers/questions to avoid reuse (optional)
+    window.localStorage.removeItem('answers');
+    window.localStorage.removeItem('questions');
+  });
+})();
+</script>
+</body>
+</html>

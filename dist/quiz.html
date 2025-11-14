@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Dementia Detection Quiz</title>
+  <link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+  <div class="loader-overlay" id="loaderOverlay" style="display:flex;align-items:center;justify-content:center;">
+    <div style="font-weight:700;color:#357abd;">Loading…</div>
+  </div>
+  <div class="container">
+    <h1>Dementia Detection Quiz</h1>
+    <div class="question-block" id="questionBlock">
+      <!-- Question UI injected here -->
+    </div>
+  </div>
+
+<script>
+// Port of server-side question generator into client JS
+(function(){
+  // Question templates from original app (trimmed to common ones)
+  const intro_memory = {question: "I will say three words: apple table penny. Please select the three words I just said.", options: ["apple table penny","apple chair coin","banana table penny","apple table book"], answer: 0};
+  const recall_memory = {question: "Which three words did I ask you to remember earlier?", options: ["apple table book","apple chair coin","banana table Penny","apple table penny"], answer: 3};
+  const other_templates = [
+    {question: "Count backward by 3s from 15.", options: ["15 12 9 6 3","15 14 13 12 11","15 10 5 0","15 13 11, 9, 7"], answer:0},
+    {question: "Which of these is the next number in the sequence: 2 5 8 11 ?", options:["14","13","12","15"], answer:0},
+    {question: "Arrange these numbers in ascending order: 7 2 9 4.", options:["2 4 7 9","9 7 4 2","4 2 7 9","7 2 4 9"], answer:0},
+    {question: "Which comes first in the week?", options:["Monday","Friday","Sunday","Wednesday"], answer:2},
+    {question: "If you have 3 apples and give away 1, how many are left?", options:["2","3","1","4"], answer:0},
+    {question: "If you see smoke in your house, what should you do?", options:["Leave and call for help","Go to sleep","Watch TV","Do nothing"], answer:0},
+    {question: "Did you get lost in a familiar place,like your own neighborhood?", options:["Yes","No","Maybe","I don't remember"], answer:1},
+    {question: "What color is the sky on a clear day?", options:["Blue","Green","Red","Yellow"], answer:0},
+    {question: "Which animal can fly?", options:["Dog","Cat","Bird","Horse"], answer:2},
+    {question: "Which activity do you need help with most?", options:["Bathing","Reading","Watching TV","Sleeping"], answer:1},
+    {question: "Which is the capital of India?", options:["Delhi","Mumbai","Kolkata","Chennai"], answer:0},
+    {question: "What is 5 + 7?", options:["12","10","13","11"], answer:0},
+    {question: "Which is a fruit?", options:["Apple","Carrot","Potato","Onion"], answer:0},
+    {question: "Which is a mode of transport?", options:["Car","Tree","Book","Shoe"], answer:0},
+    {question: "Which is a day of the week?", options:["Monday","Car","Apple","Blue"], answer:0},
+    {question: "Which is a season?", options:["Summer","Dog","Table","Apple"], answer:0},
+    {question: "Which is a body part?", options:["Hand","Car","Apple","Blue"], answer:0},
+    {question: "Which is a household item?", options:["Chair","Dog","Apple","Blue"], answer:0}
+  ];
+
+  function shuffleArray(a){
+    for(let i=a.length-1;i>0;i--){
+      const j=Math.floor(Math.random()*(i+1));
+      [a[i],a[j]]=[a[j],a[i]];
+    }
+  }
+
+  function buildQuestions(num=20){
+    const othersNeeded = Math.max(0, num-2);
+    let available = other_templates.slice();
+    shuffleArray(available);
+    let selected = available.slice(0, othersNeeded);
+    let questions = [JSON.parse(JSON.stringify(intro_memory)), ...selected.map(q=>JSON.parse(JSON.stringify(q))), JSON.parse(JSON.stringify(recall_memory))];
+    // Shuffle options for each question and adjust answer index
+    questions.forEach(q=>{
+      const opts = q.options.map((o,idx)=>({o,idx}));
+      shuffleArray(opts);
+      q.options = opts.map(x=>x.o);
+      q.answer = opts.findIndex(x=>x.idx===q.answer);
+    });
+    return questions;
+  }
+
+  // Quiz flow
+  const totalQuestions = 20;
+  let questions = JSON.parse(window.localStorage.getItem('questions')) || buildQuestions(totalQuestions);
+  // save questions so result page can reuse
+  window.localStorage.setItem('questions', JSON.stringify(questions));
+  let answers = JSON.parse(window.localStorage.getItem('answers')) || Array(questions.length).fill(null);
+  let idx = answers.findIndex(a=>a===null);
+  if(idx===-1) idx = 0; // start
+
+  const questionBlock = document.getElementById('questionBlock');
+
+  function renderQuestion(i){
+    const q = questions[i];
+    questionBlock.innerHTML = '';
+    const title = document.createElement('p');
+    title.innerHTML = `<strong>Q${i+1} of ${questions.length}: ${q.question}</strong>`;
+    questionBlock.appendChild(title);
+
+    const optionsDiv = document.createElement('div');
+    optionsDiv.className = 'quiz-options';
+    q.options.forEach((opt,oidx)=>{
+      const label = document.createElement('label');
+      label.className = 'quiz-option-label';
+      const input = document.createElement('input');
+      input.type='radio'; input.name='answer'; input.value=oidx; input.className='quiz-option-radio';
+      if(answers[i]===oidx) input.checked=true;
+      label.appendChild(input);
+      const span = document.createElement('span'); span.className='quiz-option-box'; span.textContent = opt;
+      label.appendChild(span);
+      optionsDiv.appendChild(label);
+    });
+    questionBlock.appendChild(optionsDiv);
+
+    const btn = document.createElement('button');
+    btn.textContent = (i+1<questions.length)?'Next':'See Result';
+    btn.onclick = function(e){
+      e.preventDefault();
+      const checked = document.querySelector('input[name="answer"]:checked');
+      if(!checked){ alert('Please select an option'); return; }
+      answers[i] = parseInt(checked.value,10);
+      window.localStorage.setItem('answers', JSON.stringify(answers));
+      // move to next unanswered
+      const next = answers.findIndex((a,idx)=>a===null && idx>i);
+      if(next!==-1){ renderQuestion(next); } else if(i+1<questions.length){ renderQuestion(i+1); } else { // finished
+        // compute result and go to result page
+        window.location.href = 'result.html';
+      }
+    };
+    questionBlock.appendChild(btn);
+  }
+
+  // Hide loader and render current question
+  document.getElementById('loaderOverlay').style.display='none';
+  renderQuestion(idx);
+})();
+</script>
+</body>
+</html>
